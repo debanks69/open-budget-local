@@ -4,7 +4,8 @@
 //   accounts:      { id, name, kind, initialBalanceCents, archived }
 //   operations:    { id, date, type, amountCents, accountId, toAccountId,
 //                    categoryId, comment, label, importRef, isPro,
-//                    reimbursementStatus, reimbursedById, createdAt }
+//                    reimbursementStatus, reimbursedById, refundOfId,
+//                    createdAt }
 //   projects:      { id, name, description, targetCents, targetDate }
 //   contributions: { id, projectId, date, amountCents, accountId,
 //                    operationId, comment }

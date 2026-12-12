@@ -5,7 +5,7 @@ import { parseCents, formatEur } from "../js/money.js";
 import { validateImport, buildExport, DEFAULT_ACCOUNT } from "../js/backup.js";
 import {
   accountBalance, balancesByAccount, kindTotal, monthSummary, shiftMonth,
-  projectSaved, projectProgress, unassignedCents,
+  projectSaved, projectProgress, unassignedCents, refundedCents, refundableExpenses, refundError,
 } from "../js/ledger.js";
 import { topCategories, currentRules, LEGACY_IDS, BY_ID } from "../js/categories.js";
 
@@ -29,7 +29,7 @@ const op = {
   id: "a", date: "2026-11-13", type: "expense", amountCents: 1250, accountId: "compte-courant",
   categoryId: "charges-fixes/electricite", isPro: true, reimbursementStatus: "pending", createdAt: "x",
 };
-const clean = { toAccountId: null, comment: "", label: "", importRef: null, reimbursedById: null };
+const clean = { toAccountId: null, comment: "", label: "", importRef: null, reimbursedById: null, refundOfId: null };
 const v2 = (operations, extra = {}) => buildExport({ accounts: [DEFAULT_ACCOUNT], operations, ...extra });
 /** A file of the first format: operations only, no accounts. */
 const v1 = (operations) => ({ format: "open-budget-local", version: 1, operations: operations.map(({ accountId, ...o }) => o) });
@@ -106,4 +106,29 @@ test("old Charges goes back to categorise, and its rules are dropped", () => {
   assert.equal(validateImport(file).operations[0].categoryId, "import-depense");
   const rules = { "expense|EDF": "charges-fixes/charges", "expense|SFR": "charges-fixes/internet-box" };
   assert.deepEqual(currentRules(rules), { "expense|SFR": "charges-fixes/internet-box" });
+});
+
+test("a personal refund lowers the expense of its month and is not income", () => {
+  const spent = { id: "e", date: "2026-10-30", type: "expense", amountCents: 4000, isPro: false };
+  const refund = { id: "r", date: "2026-11-05", type: "income", amountCents: 2000, isPro: false, refundOfId: "e" };
+  const ops = [spent, refund, { id: "s", date: "2026-11-02", type: "income", amountCents: 100000, isPro: false }];
+  assert.deepEqual(monthSummary(ops, "2026-10"), { expensesCents: 2000, incomeCents: 0, savingsRate: null });
+  assert.deepEqual(monthSummary(ops, "2026-11"), { expensesCents: 0, incomeCents: 100000, savingsRate: 100 });
+  assert.equal(refundedCents(spent, ops), 2000);
+});
+
+test("refund candidates and checks", () => {
+  const e1 = { id: "e1", date: "2026-11-01", type: "expense", amountCents: 4000, isPro: false, createdAt: "a" };
+  const e2 = { id: "e2", date: "2026-11-03", type: "expense", amountCents: 1000, isPro: false, createdAt: "b" };
+  const pro = { id: "p", date: "2026-11-04", type: "expense", amountCents: 900, isPro: true, createdAt: "c" };
+  const full = { id: "r1", date: "2026-11-05", type: "income", amountCents: 1000, refundOfId: "e2", createdAt: "d" };
+  const ops = [e1, e2, pro, full];
+  assert.deepEqual(refundableExpenses(ops).map((o) => o.id), ["e1"]);
+  // Editing the refund of e2 keeps e2 in its own list.
+  assert.deepEqual(refundableExpenses(ops, full).map((o) => o.id), ["e1", "e2"]);
+  const draft = { id: "n", type: "income", amountCents: 3000 };
+  assert.equal(refundError(draft, e1, ops), null);
+  assert.match(refundError({ ...draft, amountCents: 4001 }, e1, ops), /dépasse/);
+  assert.match(refundError(draft, pro, ops), /personnelle/);
+  assert.match(refundError(draft, undefined, ops), /personnelle/);
 });

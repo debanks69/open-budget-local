@@ -110,7 +110,7 @@ export async function renderProject(id) {
       </div>`).join("") || '<p class="muted">Aucun versement. Tu peux aussi affecter un transfert depuis sa fiche.</p>'}
       <form id="contribution" class="stack card">
         <label>Montant (€) <input name="amount" inputmode="decimal" required></label>
-        <label>Date <input type="date" name="date" value="${isoDate()}"></label>
+        <div class="field"><span class="field-label">Date</span><input type="date" name="date" value="${isoDate()}"></div>
         <label>Compte d'épargne <select name="accountId"><option value="">—</option>${accountOptions(data.accounts.filter((a) => !a.archived))}</select></label>
         <label>Commentaire <input name="comment" maxlength="200"></label>
         <button class="primary">Ajouter un versement</button>

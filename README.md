@@ -21,6 +21,8 @@ offline use.
 - `js/app.js`: routing (URL hash) and data migration at start.
 - `js/screens-ops.js`: home, entry, operations, expense reports.
 - `js/screens-more.js`: projects and the pages of the "Plus" menu.
+- `js/datefield.js`: date field (4 choices + day grid), same file as
+  `src/open_budget/static/datefield.js`.
 - `js/ui.js`: shared HTML helpers. `js/ledger.js`: balances and totals.
 - `js/db.js`: IndexedDB wrapper. `js/money.js`: cents parsing and format.
 - `js/categories.js`: default categories. `js/backup.js`: export format.
@@ -74,10 +76,11 @@ gets only this folder, and GitHub Pages serves its `main` branch.
 
 1. Bump `VERSION` in `sw.js`, or installed apps keep the old files.
 2. Commit in the private repo.
-3. From the private repo root, run this command (bash or zsh):
+3. From the private repo root, run the script (it checks that `local/`
+   is committed, then pushes the subtree to the public repo):
 
 ```bash
-git push https://github.com/debanks69/open-budget-local.git "$(git subtree split --prefix local HEAD):refs/heads/main"
+scripts/publish-local.sh
 ```
 
 The installed app gets the new version at the second start: the first

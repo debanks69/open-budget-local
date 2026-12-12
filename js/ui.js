@@ -95,10 +95,19 @@ export function flash(message, isError = false) {
 
 export const newId = () => crypto.randomUUID();
 
+// Set by loadAll, read by opRow: operation by id, and refunded cents by expense.
+let opIndex = new Map();
+let refunded = new Map();
+
 /** All data in memory: a few thousand records, cheap to read at each screen. */
 export async function loadAll() {
   const [accounts, operations, projects, contributions, purchases] = await Promise.all(
     db.DATA_STORES.map((name) => db.all(name)));
+  opIndex = new Map(operations.map((op) => [op.id, op]));
+  refunded = new Map();
+  for (const op of operations) {
+    if (op.refundOfId) refunded.set(op.refundOfId, (refunded.get(op.refundOfId) || 0) + op.amountCents);
+  }
   return { accounts, operations, projects, contributions, purchases };
 }
 
@@ -131,6 +140,8 @@ export function opRow(op, accounts) {
     op.isPro ? '<span class="tag pro">pro</span>' : "",
     op.reimbursementStatus === "pending" ? '<span class="tag warn">à rembourser</span>' : "",
     op.reimbursementStatus === "reimbursed" ? '<span class="tag ok">remboursé</span>' : "",
+    op.refundOfId && opIndex.get(op.refundOfId) ? `<span class="tag ok">↩ rembourse ${shortDate(opIndex.get(op.refundOfId).date)}</span>` : "",
+    refunded.get(op.id) ? `<span class="tag ok">↩ ${formatEur(refunded.get(op.id))} remboursés</span>` : "",
   ].join(" ");
   let icon;
   let title;

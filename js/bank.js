@@ -90,6 +90,7 @@ export function importLines(existing, lines, rules, accountId = null, now = new 
       isPro: false,
       reimbursementStatus: null,
       reimbursedById: null,
+      refundOfId: null,
       createdAt: now.toISOString(),
     });
   }

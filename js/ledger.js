@@ -42,18 +42,56 @@ export function shiftMonth(ym, delta) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
-/** Personal expenses and income of a month. Transfers and pro operations are out. */
+/**
+ * Personal expenses and income of a month. Transfers and pro operations are
+ * out. A personal refund is not income: it lowers the expenses of the month
+ * of the expense it pays back.
+ */
 export function monthSummary(operations, ym) {
   const [start, end] = monthBounds(ym);
+  const byId = new Map(operations.map((op) => [op.id, op]));
   let expensesCents = 0;
   let incomeCents = 0;
   for (const op of operations) {
-    if (op.isPro || op.date < start || op.date > end) continue;
-    if (op.type === "expense") expensesCents += op.amountCents;
-    if (op.type === "income") incomeCents += op.amountCents;
+    if (op.isPro) continue;
+    const inMonth = op.date >= start && op.date <= end;
+    if (op.type === "expense" && inMonth) expensesCents += op.amountCents;
+    if (op.type === "income" && !op.refundOfId && inMonth) incomeCents += op.amountCents;
+    if (op.type === "income" && op.refundOfId) {
+      const paid = byId.get(op.refundOfId);
+      if (paid && paid.date >= start && paid.date <= end) expensesCents -= op.amountCents;
+    }
   }
   const savingsRate = incomeCents > 0 ? Math.round((100 * (incomeCents - expensesCents)) / incomeCents) : null;
   return { expensesCents, incomeCents, savingsRate };
+}
+
+/** Total of the personal refunds linked to an expense. */
+export function refundedCents(expense, operations) {
+  return operations.filter((op) => op.refundOfId === expense.id).reduce((sum, op) => sum + op.amountCents, 0);
+}
+
+/**
+ * Personal expenses that a refund may pay back: not pro, not fully refunded,
+ * newest first. The expense `current` already refunds is always there.
+ */
+export function refundableExpenses(operations, current = null, limit = 40) {
+  const list = operations
+    .filter((op) => op.type === "expense" && !op.isPro && op.id !== current?.id
+      && op.amountCents - refundedCents(op, operations) > 0)
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || "").localeCompare(a.createdAt || ""))
+    .slice(0, limit);
+  const own = current?.refundOfId ? operations.find((op) => op.id === current.refundOfId) : null;
+  if (own && !list.includes(own)) list.push(own);
+  return list;
+}
+
+/** French message if `income` cannot refund `expense`, else null. */
+export function refundError(income, expense, operations) {
+  if (!expense || expense.type !== "expense" || expense.isPro) return "Choisis une dépense personnelle à rembourser.";
+  const others = operations.filter((op) => op.refundOfId === expense.id && op.id !== income.id)
+    .reduce((sum, op) => sum + op.amountCents, 0);
+  return others + income.amountCents > expense.amountCents ? "Le remboursement dépasse la dépense." : null;
 }
 
 export function projectSaved(project, contributions) {

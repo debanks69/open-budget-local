@@ -90,6 +90,9 @@ async function migrate() {
   }
 }
 
+// Date fields: every screen writes <input type="date">, datefield.js swaps it.
+new MutationObserver(() => window.enhanceDateFields?.(view)).observe(view, { childList: true });
+
 window.addEventListener("hashchange", route);
 migrate().catch((error) => console.error(error)).finally(route);
 

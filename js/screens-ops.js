@@ -8,6 +8,7 @@ import { groupsToClassify, classifyGroup, isImported } from "./bank.js";
 import {
   balancesByAccount, kindTotal, monthSummary, monthBounds, shiftMonth,
   projectSaved, projectProgress, unassignedCents, linkReimbursement,
+  refundableExpenses, refundedCents, refundError,
 } from "./ledger.js";
 import {
   view, esc, isoDate, thisMonth, shortDate, frDate, monthLabel, flash, newId, loadAll, byId,
@@ -102,11 +103,26 @@ function pendingChecklist(pending, checkedFor = null) {
   </fieldset>`;
 }
 
+/** The list of expenses a personal refund may pay back (radios `refundOf`). */
+function refundPicker(expenses, operations) {
+  return `<div class="refund-picker" id="refund-picker" hidden>
+    <p class="field-label">Quelle dépense est remboursée ? <small>Tu peux n'en choisir aucune.</small></p>
+    ${expenses.map((e) => {
+      const done = refundedCents(e, operations);
+      return `<label class="check"><input type="radio" name="refundOf" value="${e.id}">
+        <span>${shortDate(e.date)} · ${esc(catLabel(e).name)}${e.comment ? ` · ${esc(e.comment)}` : ""}
+          <small>${formatEur(e.amountCents)}${done ? ` · déjà remboursé ${formatEur(done)}` : ""}</small></span></label>`;
+    }).join("")}
+    <button type="button" class="primary" id="refund-save">Enregistrer le remboursement</button>
+  </div>`;
+}
+
 export async function renderAdd(type) {
   const data = await loadAll();
   const accounts = data.accounts.filter((a) => !a.archived);
   const lastAccount = (await db.getMeta("lastAccountId")) || accounts[0]?.id;
   const pending = data.operations.filter((o) => o.reimbursementStatus === "pending").sort(newestFirst);
+  const refundable = type === "income" ? refundableExpenses(data.operations) : [];
   const pro = await db.hasExpenseReports();
   const tabs = `<nav class="segmented" aria-label="Type">
     ${[["expense", "Dépense"], ["income", "Revenu"], ["transfer", "Transfert"]].map(([key, label]) =>
@@ -114,6 +130,8 @@ export async function renderAdd(type) {
   </nav>`;
   const amount = `<label class="amount ${type}"><span class="sr-only">Montant</span>
     <input name="amount" inputmode="decimal" placeholder="0" autocomplete="off" enterkeyhint="done"><span>€</span></label>`;
+  const dateField = `<div class="field"><span class="field-label">Date</span><input type="date" name="date" value="${isoDate()}"></div>`;
+  const dataAttr = (c) => (c.name === "Remboursements" ? " data-refund" : "");
 
   if (type === "transfer") {
     const defaultTo = accounts.find((a) => a.kind !== "current") || accounts[1];
@@ -122,41 +140,46 @@ export async function renderAdd(type) {
         <div class="stack">
           <label>De <select name="accountId">${accountOptions(accounts, lastAccount)}</select></label>
           <label>Vers <select name="toAccountId">${accountOptions(accounts, defaultTo?.id)}</select></label>
-          <label>Date <input type="date" name="date" value="${isoDate()}"></label>
+          ${dateField}
           <label>Commentaire <input name="comment" maxlength="500"></label>
           <button class="primary">Enregistrer le transfert</button>
         </div>
       </form>`;
   } else {
     const top = topCategories(data.operations, type);
+    // Order: amount, comment, date, then the categories (a tap saves).
     view.innerHTML = `${tabs}
       <form class="quick" id="quick" novalidate>${amount}
-        ${pro ? `<label class="pro-toggle"><input type="checkbox" name="isPro">
-          <span>💼 ${type === "expense" ? "Note de frais <small>pro, à rembourser</small>" : "Remboursement pro"}</span>
-        </label>` : ""}
+        <div class="stack">
+          <label>Commentaire <input name="comment" maxlength="500" autocomplete="off" enterkeyhint="done"></label>
+          ${dateField}
+          ${accounts.length > 1
+            ? `<details class="options"><summary>Compte</summary>
+                <select name="accountId" aria-label="Compte">${accountOptions(accounts, lastAccount)}</select></details>`
+            : `<input type="hidden" name="accountId" value="${accounts[0]?.id ?? ""}">`}
+          ${pro ? `<label class="pro-toggle"><input type="checkbox" name="isPro">
+            <span>💼 ${type === "expense" ? "Note de frais <small>pro, à rembourser</small>" : "Remboursement pro"}</span>
+          </label>` : ""}
+          ${type === "income" && pro && pending.length
+            ? `<details class="options"><summary>Rembourse ces dépenses (si remboursement pro)</summary>${pendingChecklist(pending)}</details>` : ""}
+        </div>
+        ${refundable.length ? refundPicker(refundable, data.operations) : ""}
         <p class="hint">Touche une catégorie pour enregistrer.</p>
         <div class="cat-grid">
-          ${top.map((c) => `<button type="button" data-cat="${c.id}"><span>${c.icon || BY_ID.get(c.parentId)?.icon || "•"}</span>${esc(c.name)}</button>`).join("")}
+          ${top.map((c) => `<button type="button" data-cat="${c.id}"${dataAttr(c)}><span>${c.icon || BY_ID.get(c.parentId)?.icon || "•"}</span>${esc(c.name)}</button>`).join("")}
         </div>
         <details class="more-cats"><summary>Toutes les catégories</summary>
           ${TREE[type].filter((p) => p.id !== IMPORT_ID[type]).map((p) => `<div class="cat-group">
             ${p.children.length
               ? `<p class="cat-group-title">${p.icon} ${esc(p.name)}</p>${p.children.map((c) =>
-                `<button type="button" data-cat="${c.id}" class="chip">${c.icon} ${esc(c.name)}</button>`).join("")}`
-              : `<button type="button" data-cat="${p.id}" class="chip strong">${p.icon} ${esc(p.name)}</button>`}
+                `<button type="button" data-cat="${c.id}" class="chip"${dataAttr(c)}>${c.icon} ${esc(c.name)}</button>`).join("")}`
+              : `<button type="button" data-cat="${p.id}" class="chip strong"${dataAttr(p)}>${p.icon} ${esc(p.name)}</button>`}
           </div>`).join("")}
           <button type="button" data-cat="" class="chip">Sans catégorie</button>
         </details>
-        <details class="options"><summary>Options (compte, date, commentaire)</summary>
-          <div class="stack">
-            <label>Compte <select name="accountId">${accountOptions(accounts, lastAccount)}</select></label>
-            <label>Date <input type="date" name="date" value="${isoDate()}"></label>
-            ${type === "income" && pro ? pendingChecklist(pending) : ""}
-            <label>Commentaire <input name="comment" maxlength="500"></label>
-          </div>
-        </details>
       </form>`;
   }
+  window.enhanceDateFields?.(view);
 
   const form = view.querySelector("#quick");
   const amountInputEl = form.elements.amount;
@@ -183,6 +206,7 @@ export async function renderAdd(type) {
     isPro: false,
     reimbursementStatus: null,
     reimbursedById: null,
+    refundOfId: null,
     createdAt: new Date().toISOString(),
   });
 
@@ -204,21 +228,25 @@ export async function renderAdd(type) {
     return;
   }
 
-  // Enter must not save with a random category.
-  form.addEventListener("submit", (e) => e.preventDefault());
-  form.addEventListener("click", async (e) => {
-    const button = e.target.closest("button[data-cat]");
-    if (!button) return;
+  async function save(categoryId, refundOfId = null) {
     const amountCents = readAmount();
     if (amountCents === null) return;
     const isPro = Boolean(form.elements.isPro?.checked);
     const op = {
       ...base(),
       amountCents,
-      categoryId: button.dataset.cat || null,
+      categoryId: categoryId || null,
       isPro,
       reimbursementStatus: type === "expense" && isPro ? "pending" : null,
     };
+    if (refundOfId && !isPro) {
+      const problem = refundError(op, data.operations.find((o) => o.id === refundOfId), data.operations);
+      if (problem) {
+        flash(problem, true);
+        return;
+      }
+      op.refundOfId = refundOfId;
+    }
     const ids = [...form.querySelectorAll("[name=reimburses]:checked")].map((c) => c.value);
     const linked = linkReimbursement(op, pending.filter((p) => ids.includes(p.id)));
     if (linked.length) op.isPro = true;
@@ -227,6 +255,28 @@ export async function renderAdd(type) {
     const { icon, name } = catLabel(op);
     flash(`Enregistré : ${icon} ${name} ${signedAmount(op)}${isPro && type === "expense" ? " · note de frais" : ""}`);
     renderAdd(type);
+  }
+
+  // Enter must not save with a random category.
+  form.addEventListener("submit", (e) => e.preventDefault());
+  let refundCategory = null;
+  form.addEventListener("click", (e) => {
+    if (e.target.closest("#refund-save")) {
+      save(refundCategory, form.querySelector("[name=refundOf]:checked")?.value ?? null);
+      return;
+    }
+    const button = e.target.closest("button[data-cat]");
+    if (!button) return;
+    // "Remboursements" first asks which expense is paid back.
+    const picker = view.querySelector("#refund-picker");
+    if (picker && button.hasAttribute("data-refund")) {
+      if (readAmount() === null) return;
+      refundCategory = button.dataset.cat;
+      picker.hidden = false;
+      picker.scrollIntoView({ block: "center" });
+      return;
+    }
+    save(button.dataset.cat, form.querySelector("[name=refundOf]:checked")?.value ?? null);
   });
 }
 
@@ -416,6 +466,8 @@ export async function renderOp(id) {
   const projectsById = byId(projects);
   const free = unassignedCents(op, data.contributions);
   const isTransfer = op.type === "transfer";
+  const refundable = op.type === "income" ? refundableExpenses(data.operations, op) : [];
+  const refunds = data.operations.filter((o) => o.refundOfId === op.id);
   const paidBy = op.reimbursedById ? opsById.get(op.reimbursedById) : null;
   const pro = await db.hasExpenseReports();
 
@@ -426,7 +478,7 @@ export async function renderOp(id) {
         <option value="income" ${op.type === "income" ? "selected" : ""}>Revenu</option></select></label>
         <p class="hint">Si tu changes le type, choisis une catégorie du nouveau type.</p>`}
       <label>Montant (€) <input name="amount" inputmode="decimal" value="${amountInput(op.amountCents)}" required></label>
-      <label>Date <input type="date" name="date" value="${op.date}" required></label>
+      <div class="field"><span class="field-label">Date</span><input type="date" name="date" value="${op.date}"></div>
       <label>Compte ${isTransfer ? "source" : ""} <select name="accountId">${accountOptions(accounts, op.accountId)}</select></label>
       ${isTransfer
         ? `<label>Compte destination <select name="toAccountId">${accountOptions(accounts, op.toAccountId)}</select></label>`
@@ -434,6 +486,13 @@ export async function renderOp(id) {
           ${pro ? `<label class="check"><input type="checkbox" name="isPro" ${op.isPro ? "checked" : ""}>
             ${op.type === "expense" ? "Note de frais (pro, à rembourser)" : "Remboursement pro"}</label>` : ""}`}
       ${op.type === "income" && pro ? pendingChecklist(pending.filter((e) => e.id !== op.id && e.type === "expense"), op.id) : ""}
+      ${op.type === "income" && !op.isPro ? `<label>Rembourse la dépense (remboursement perso)
+        <select name="refundOf"><option value="">— Aucune —</option>${refundable.map((e) =>
+          `<option value="${e.id}" ${e.id === op.refundOfId ? "selected" : ""}>${shortDate(e.date)} · ${esc(catLabel(e).name)}${
+            e.comment ? ` · ${esc(e.comment)}` : ""} · ${formatEur(e.amountCents)}</option>`).join("")}</select></label>` : ""}
+      ${op.type === "expense" && refunds.length ? `<p class="muted">Remboursée : ${refunds.map((r) =>
+        `<a href="#/op/${r.id}">${formatEur(r.amountCents)} le ${frDate(r.date)}</a>`).join(", ")}
+        · reste à ta charge ${formatEur(op.amountCents - refundedCents(op, data.operations))}.</p>` : ""}
       ${paidBy ? `<p class="muted">Remboursée le ${frDate(paidBy.date)} (${formatEur(paidBy.amountCents)}).</p>` : ""}
       <label>Commentaire <input name="comment" value="${esc(op.comment)}" maxlength="500"></label>
       ${op.label ? `<p class="muted">Libellé bancaire : ${esc(op.label)}</p>` : ""}
@@ -492,6 +551,21 @@ export async function renderOp(id) {
       updated.reimbursedById = null;
     }
     const changed = [updated];
+    // Personal refund: only a personal income can pay back a personal expense.
+    if (type === "income" && !isPro) {
+      const target = f.refundOf?.value || null;
+      const problem = target ? refundError(updated, data.operations.find((o) => o.id === target), data.operations) : null;
+      if (problem) {
+        flash(problem, true);
+        return;
+      }
+      updated.refundOfId = target;
+    } else {
+      updated.refundOfId = null;
+    }
+    if (type !== "expense" || isPro) {
+      for (const r of refunds) changed.push({ ...r, refundOfId: null });
+    }
     if (op.type === "income" && pro) {
       const checked = new Set([...form.querySelectorAll("[name=reimburses]:checked")].map((c) => c.value));
       for (const e2 of data.operations.filter((o) => o.reimbursedById === op.id && !checked.has(o.id))) {
@@ -533,7 +607,7 @@ export async function renderOp(id) {
     if (!confirm("Supprimer cette opération ?")) return;
     const freed = data.operations.filter((o) => o.reimbursedById === op.id)
       .map((o) => ({ ...o, reimbursedById: null, reimbursementStatus: "pending" }));
-    await db.put("operations", freed);
+    await db.put("operations", [...freed, ...refunds.map((r) => ({ ...r, refundOfId: null }))]);
     await db.remove("contributions", contributions.map((c) => c.id));
     await db.remove("operations", op.id);
     flash("Opération supprimée.");

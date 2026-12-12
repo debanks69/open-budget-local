@@ -1,7 +1,7 @@
 // Offline support: cache the app shell, serve it cache first.
 // Bump VERSION at each release so phones fetch the new files.
 
-const VERSION = "v7";
+const VERSION = "v8";
 const CACHE = `open-budget-local-${VERSION}`;
 const SHELL = [
   "./",
@@ -11,6 +11,7 @@ const SHELL = [
   "icon.svg",
   "icon-180.png",
   "icon-512.png",
+  "js/datefield.js",
   "js/app.js",
   "js/db.js",
   "js/money.js",

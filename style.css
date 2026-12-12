@@ -66,6 +66,8 @@ input, select, textarea, button {
   color: inherit;
 }
 input, select, textarea {
+  /* 16px minimum: iOS zooms the page on focus under it (labels are .9rem). */
+  font-size: 1rem;
   width: 100%;
   padding: 10px 12px;
   border: 1px solid var(--line);
@@ -218,7 +220,7 @@ details[open] > summary { margin-bottom: 12px; }
 /* Filters */
 .filters { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
 .filter-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.filter-row select { padding: 8px 6px; font-size: .85rem; }
+.filter-row select { padding: 8px 4px; font-size: 1rem; }
 .month-nav { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 8px 0 12px; }
 .month-nav a { font-size: 1.4rem; padding: 0 8px; }
 .month-nav a.small { font-size: .85rem; }
@@ -307,6 +309,8 @@ details[open] > summary { margin-bottom: 12px; }
 .month-grid .future { color: var(--muted); opacity: .45; cursor: not-allowed; }
 .all-periods { display: block; text-align: center; padding: 8px; border-radius: 9px; }
 /* Month field (project target): the month grid of the operations screen, as radios. */
+/* In the form, the panel is part of the page: it cannot leave the screen. */
+.month-field .month-panel { position: static; transform: none; width: auto; max-height: none; margin-top: 6px; box-shadow: none; }
 .month-field summary { font-weight: 400; padding: 10px 12px; margin-top: 4px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
 .month-field input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
 .month-field label { color: var(--text); cursor: pointer; }
@@ -316,6 +320,30 @@ details[open] > summary { margin-bottom: 12px; }
 .op-icon.unknown { background: var(--warn-soft); color: var(--warn); font-weight: 700; }
 .classify-head { display: flex; gap: 10px; align-items: center; }
 .classify-head small { display: block; }
+
+/* Date field: 4 choices on one line, then a day grid (datefield.js). */
+.field-label { display: block; font-size: .9rem; color: var(--muted); margin-bottom: 4px; }
+.field-label small { display: inline; }
+.date-quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.date-quick button { padding: 10px 0; font-size: .8rem; min-width: 0; white-space: nowrap; }
+.date-quick button[aria-pressed="true"], .date-grid button[aria-pressed="true"] {
+  background: var(--brand); border-color: var(--brand); color: var(--on-brand); font-weight: 600;
+}
+.date-quick button[aria-expanded="true"] { border-color: var(--brand); }
+.date-panel { margin-top: 8px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.date-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.date-head button { padding: 4px 14px; font-size: 1.2rem; line-height: 1.2; }
+.date-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.date-grid button { padding: 8px 0; min-width: 0; background: var(--bg); }
+.date-grid button.now { box-shadow: inset 0 0 0 1px var(--brand); }
+.date-dow { text-align: center; font-size: .75rem; color: var(--muted); }
+
+/* Personal refund: list of expenses shown before saving. */
+.refund-picker { margin-top: 12px; padding: 10px 12px; border: 2px solid var(--brand); border-radius: var(--radius); background: var(--brand-soft); }
+.refund-picker label.check { padding: 6px 0; align-items: flex-start; }
+.refund-picker input[type="radio"] { width: 22px; height: 22px; margin-top: 2px; flex: 0 0 auto; accent-color: var(--brand); }
+.refund-picker .primary { width: 100%; margin-top: 8px; }
+
 
 /* Local-first app additions. */
 .flash.error-flash { background: var(--expense-soft); color: var(--expense); }

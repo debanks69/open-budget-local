@@ -116,6 +116,7 @@ export function validateImport(data) {
       isPro: op.type !== "transfer" && Boolean(op.isPro),
       reimbursementStatus: status,
       reimbursedById: opIds.has(op.reimbursedById) ? op.reimbursedById : null,
+      refundOfId: opIds.has(op.refundOfId) ? op.refundOfId : null,
       createdAt: typeof op.createdAt === "string" ? op.createdAt : new Date().toISOString(),
     };
   });
