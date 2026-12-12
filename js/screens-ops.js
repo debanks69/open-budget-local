@@ -387,7 +387,7 @@ export async function renderOps(ym, scope = null) {
   const toggle = view.querySelector("#search-toggle");
   const show = () => {
     Object.assign(filters, {
-      q: search.value, type: form.elements.type.value, scope: form.elements.scope.value, cat: form.elements.cat.value,
+      q: search.value, type: form.elements.type.value, scope: form.elements.scope?.value ?? "", cat: form.elements.cat.value,
     });
     const ops = applyFilters(periodOps);
     const sum = (type) => ops.filter((o) => o.type === type).reduce((t, o) => t + o.amountCents, 0);

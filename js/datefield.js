@@ -1,5 +1,4 @@
-// Date field with 4 choices on one line: today, yesterday, the day before,
-// other (month grid of days). It replaces <input type="date"> (class-less,
+// Date field: a day grid always shown (no quick buttons). It replaces <input type="date"> (class-less,
 // plain script, no import) so the iOS native calendar never opens: it
 // came out of the screen in the Home Screen app.
 //
@@ -36,45 +35,16 @@
 
     var root = document.createElement("div");
     root.className = "date-field";
-    var row = document.createElement("div");
-    row.className = "date-quick";
     var panel = document.createElement("div");
     panel.className = "date-panel";
-    panel.hidden = true;
     root.appendChild(hidden);
-    root.appendChild(row);
     root.appendChild(panel);
 
-    var choices = [
-      { label: "Aujourd'hui", value: daysAgo(0) },
-      { label: "Hier", value: daysAgo(1) },
-      { label: "Avant-hier", value: daysAgo(2) },
-    ];
     var view = hidden.value.slice(0, 7); // month shown in the panel
-    var panelOpen = !choices.some(function (c) { return c.value === hidden.value; });
 
     function setValue(value) {
       hidden.value = value;
       hidden.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-
-    function renderRow() {
-      row.textContent = "";
-      var isOther = !choices.some(function (c) { return c.value === hidden.value; });
-      choices.forEach(function (c) {
-        row.appendChild(button(c.label, hidden.value === c.value, function () {
-          panelOpen = false;
-          setValue(c.value);
-          render();
-        }));
-      });
-      var other = button(isOther ? frShort(hidden.value) : "Autre", isOther, function () {
-        panelOpen = !panelOpen;
-        view = hidden.value.slice(0, 7);
-        render();
-      });
-      other.setAttribute("aria-expanded", panelOpen ? "true" : "false");
-      row.appendChild(other);
     }
 
     function button(label, active, onClick) {
@@ -87,9 +57,7 @@
     }
 
     function renderPanel() {
-      panel.hidden = !panelOpen;
       panel.textContent = "";
-      if (!panelOpen) return;
       var year = Number(view.slice(0, 4));
       var month = Number(view.slice(5, 7)) - 1;
 
@@ -128,9 +96,8 @@
         (function (n) {
           var value = year + "-" + pad(month + 1) + "-" + pad(n);
           var b = button(String(n), value === hidden.value, function () {
-            panelOpen = false;
             setValue(value);
-            render();
+            renderPanel();
           });
           if (value === today) b.className = "now";
           grid.appendChild(b);
@@ -139,8 +106,7 @@
       panel.appendChild(grid);
     }
 
-    function render() { renderRow(); renderPanel(); }
-    render();
+    renderPanel();
     return root;
   }
 
